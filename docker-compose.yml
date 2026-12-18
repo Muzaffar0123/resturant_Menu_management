@@ -1,0 +1,83 @@
+services:
+  s3mock:
+    image: adobe/s3mock:5.2.3
+    restart: unless-stopped
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${AWS_S3_BUCKET:-menu-cloud-local}
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    volumes:
+      - s3mock-data:/s3mockroot
+    ports:
+      - "127.0.0.1:${S3MOCK_API_PORT:-9090}:9090"
+      - "127.0.0.1:${S3MOCK_CONSOLE_PORT:-9191}:9191"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/favicon.ico"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - menu-network
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - menu-network
+
+  api:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    stop_grace_period: 15s
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-menu-cloud-local}
+      AWS_ACCESS_KEY_ID: ${S3MOCK_ACCESS_KEY:-local-test-access-key}
+      AWS_SECRET_ACCESS_KEY: ${S3MOCK_SECRET_KEY:-local-test-secret-key}
+      S3_ENDPOINT: http://s3mock:9090
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9090}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+      MENU_LOCAL_STORAGE_DIR: /app/uploads/menus
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3mock:
+        condition: service_healthy
+    networks:
+      - menu-network
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+    networks:
+      - menu-network
+
+volumes:
+  postgres-data:
+  s3mock-data:
+
+networks:
+  menu-network:
+    driver: bridge

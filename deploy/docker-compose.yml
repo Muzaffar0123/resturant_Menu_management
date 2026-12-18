@@ -1,0 +1,75 @@
+services:
+  api:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    env_file:
+      - ../.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5000
+      NODE_ENV: production
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN to the HTTPS frontend origin}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS PostgreSQL URL}
+      DATABASE_SSL: ${DATABASE_SSL:-true}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET before starting production}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      STORAGE_PROVIDER: s3
+      AWS_REGION: ${AWS_REGION:?Set AWS_REGION to the S3 bucket region}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?Set AWS_S3_BUCKET to the private bucket name}
+      S3_ENDPOINT: ""
+      S3_PUBLIC_ENDPOINT: ""
+      MENU_SIGNED_URL_TTL_SECONDS: ${MENU_SIGNED_URL_TTL_SECONDS:-900}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 8s
+      start_period: 30s
+      retries: 3
+    networks:
+      - production-network
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        VITE_API_URL: /api
+        VITE_POLL_INTERVAL: ${VITE_POLL_INTERVAL:-7}
+        VITE_MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks:
+      - production-network
+
+networks:
+  production-network:
+    driver: bridge
