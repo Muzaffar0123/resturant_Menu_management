@@ -34,9 +34,9 @@ CREATE TABLE IF NOT EXISTS restaurants (
   name VARCHAR(120) NOT NULL,
   description TEXT,
   status VARCHAR(16) NOT NULL DEFAULT 'active',
-  contact_phone VARCHAR(40),
-  contact_email VARCHAR(255),
-  address TEXT,
+  contact_phone VARCHAR(11) NOT NULL,
+  contact_email VARCHAR(255) NOT NULL,
+  address TEXT NOT NULL,
   subscription_status VARCHAR(16) NOT NULL DEFAULT 'active',
   subscription_started_at TIMESTAMPTZ,
   subscription_expires_at TIMESTAMPTZ,
@@ -46,11 +46,24 @@ CREATE TABLE IF NOT EXISTS restaurants (
   CONSTRAINT restaurants_code_format CHECK (restaurant_code ~ '^REST[0-9]{3,}$'),
   CONSTRAINT restaurants_name_not_blank CHECK (length(btrim(restaurant_name)) > 0),
   CONSTRAINT restaurants_canonical_name_not_blank CHECK (length(btrim(name)) > 0),
+  CONSTRAINT restaurants_contact_phone_format CHECK (contact_phone ~ '^[0-9]{11}$'),
+  CONSTRAINT restaurants_contact_email_format
+    CHECK (contact_email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'),
+  CONSTRAINT restaurants_address_not_blank CHECK (length(btrim(address)) > 0),
   CONSTRAINT restaurants_subscription_status_valid
     CHECK (subscription_status IN ('active', 'inactive')),
   CONSTRAINT restaurants_status_valid
     CHECK (status IN ('active', 'inactive'))
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS restaurants_name_unique
+  ON restaurants (lower(btrim(restaurant_name)));
+
+CREATE UNIQUE INDEX IF NOT EXISTS restaurants_contact_email_unique
+  ON restaurants (lower(btrim(contact_email)));
+
+CREATE UNIQUE INDEX IF NOT EXISTS restaurants_contact_phone_unique
+  ON restaurants (contact_phone);
 
 CREATE INDEX IF NOT EXISTS restaurants_subscription_status_idx
   ON restaurants (subscription_status);

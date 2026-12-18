@@ -95,8 +95,18 @@ describe('restaurant sequence and isolation', () => {
     const app = createApp({ db: database })
     const cookie = adminCookie()
 
-    const first = await request(app).post('/api/restaurants').set('Cookie', cookie).send({ name: 'First' })
-    const second = await request(app).post('/api/restaurants').set('Cookie', cookie).send({ name: 'Second' })
+    const first = await request(app).post('/api/restaurants').set('Cookie', cookie).send({
+      name: 'First',
+      contact_phone: '03001234567',
+      contact_email: 'first@example.test',
+      address: '1 First Road',
+    })
+    const second = await request(app).post('/api/restaurants').set('Cookie', cookie).send({
+      name: 'Second',
+      contact_phone: '03001234568',
+      contact_email: 'second@example.test',
+      address: '2 Second Road',
+    })
 
     expect(first.status).toBe(201)
     expect(second.status).toBe(201)

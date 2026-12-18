@@ -60,6 +60,16 @@ function adminCookie() {
   return `admin_token=${token}`
 }
 
+function restaurantDetails(name, overrides = {}) {
+  return {
+    name,
+    contact_phone: '03001234567',
+    contact_email: 'garden@example.test',
+    address: '1 Garden Road',
+    ...overrides,
+  }
+}
+
 async function listen(t, app) {
   const server = app.listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
@@ -84,7 +94,14 @@ test('restaurant creation delegates code generation to the PostgreSQL sequence',
   const database = createDatabase(async (sql, values) => {
     assert.match(sql, /nextval\('restaurant_code_seq'\)/)
     assert.match(sql, /LPAD\(value::text, GREATEST\(3, length\(value::text\)\), '0'\)/)
-    assert.deepEqual(values, ['The Garden Kitchen', 'Fresh local food', null, null, null, 'active'])
+    assert.deepEqual(values, [
+      'The Garden Kitchen',
+      'Fresh local food',
+      '1 Garden Road',
+      '03001234567',
+      'garden@example.test',
+      'active',
+    ])
     return {
       rows: [{
         id: '1',
@@ -102,7 +119,7 @@ test('restaurant creation delegates code generation to the PostgreSQL sequence',
   const response = await fetch(`${baseUrl}/api/restaurants`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
-    body: JSON.stringify({ name: '  The Garden Kitchen ', description: 'Fresh local food' }),
+    body: JSON.stringify(restaurantDetails('  The Garden Kitchen ', { description: 'Fresh local food', contact_email: 'Garden@Example.Test' })),
   })
 
   assert.equal(response.status, 201)
@@ -127,12 +144,15 @@ test('two creates receive REST001 and REST002 in sequence order', async (t) => {
   const first = await fetch(`${baseUrl}/api/restaurants`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
-    body: JSON.stringify({ name: 'First Restaurant' }),
+    body: JSON.stringify(restaurantDetails('First Restaurant')),
   })
   const second = await fetch(`${baseUrl}/api/restaurants`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
-    body: JSON.stringify({ name: 'Second Restaurant' }),
+    body: JSON.stringify(restaurantDetails('Second Restaurant', {
+      contact_phone: '03001234568',
+      contact_email: 'second@example.test',
+    })),
   })
 
   assert.equal(first.status, 201)
@@ -141,24 +161,30 @@ test('two creates receive REST001 and REST002 in sequence order', async (t) => {
   assert.equal((await second.json()).code, 'REST002')
 })
 
-test('database uniqueness conflicts return a safe conflict response', async (t) => {
-  const database = createDatabase(async () => {
-    const error = new Error('private database constraint details')
-    error.code = '23505'
-    throw error
-  })
-  const baseUrl = await listen(t, createApp({ db: database }))
+test('duplicate restaurant names, emails, and phones return useful safe conflicts', async (t) => {
+  const conflicts = [
+    ['restaurants_name_unique', 'A restaurant with this name already exists.'],
+    ['restaurants_contact_email_unique', 'This contact email is already assigned to another restaurant.'],
+    ['restaurants_contact_phone_unique', 'This contact phone number is already assigned to another restaurant.'],
+  ]
 
-  const response = await fetch(`${baseUrl}/api/restaurants`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
-    body: JSON.stringify({ name: 'Duplicate request' }),
-  })
+  for (const [constraint, message] of conflicts) {
+    const database = createDatabase(async () => {
+      const error = new Error('private database constraint details')
+      error.code = '23505'
+      error.constraint = constraint
+      throw error
+    })
+    const baseUrl = await listen(t, createApp({ db: database }))
+    const response = await fetch(`${baseUrl}/api/restaurants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
+      body: JSON.stringify(restaurantDetails('Duplicate request')),
+    })
 
-  assert.equal(response.status, 409)
-  assert.deepEqual(await response.json(), {
-    error: 'A record with these values already exists.',
-  })
+    assert.equal(response.status, 409)
+    assert.deepEqual(await response.json(), { error: message })
+  }
 })
 
 test('invalid restaurant input returns 400 without reaching PostgreSQL', async (t) => {
@@ -172,6 +198,32 @@ test('invalid restaurant input returns 400 without reaching PostgreSQL', async (
   })
 
   assert.equal(response.status, 400)
+  assert.equal(database.calls.some(({ sql }) => /INSERT INTO restaurants/i.test(sql)), false)
+})
+
+test('restaurant creation requires a valid name, 11-digit phone, email, and address', async (t) => {
+  const database = createDatabase()
+  const baseUrl = await listen(t, createApp({ db: database }))
+  const invalidDetails = [
+    { ...restaurantDetails('Missing phone'), contact_phone: undefined },
+    restaurantDetails('Short phone', { contact_phone: '1234567890' }),
+    restaurantDetails('Phone with letters', { contact_phone: '0300123abcd' }),
+    restaurantDetails('Phone with symbols', { contact_phone: '+92300123456' }),
+    { ...restaurantDetails('Missing email'), contact_email: undefined },
+    restaurantDetails('Invalid email', { contact_email: 'not-an-email' }),
+    { ...restaurantDetails('Missing address'), address: undefined },
+    restaurantDetails('Blank address', { address: '  ' }),
+    { ...restaurantDetails('Missing name'), name: undefined },
+  ]
+
+  for (const details of invalidDetails) {
+    const response = await fetch(`${baseUrl}/api/restaurants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie() },
+      body: JSON.stringify(details),
+    })
+    assert.equal(response.status, 400, JSON.stringify(details))
+  }
   assert.equal(database.calls.some(({ sql }) => /INSERT INTO restaurants/i.test(sql)), false)
 })
 

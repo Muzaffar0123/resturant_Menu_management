@@ -63,6 +63,38 @@ function readOptionalText(body, field, maxLength) {
   return value.trim() || null
 }
 
+function readRequiredText(body, field, maxLength) {
+  const value = readOptionalText(body, field, maxLength)
+  if (!value) {
+    const label = field.replaceAll('_', ' ')
+    throw new HttpError(400, `${label} is required.`)
+  }
+  return value
+}
+
+function readContactPhone(body, required = false) {
+  if (!required && !Object.hasOwn(body, 'contact_phone')) return undefined
+  const contactPhone = readRequiredText(body, 'contact_phone', 11)
+  if (!/^[0-9]{11}$/.test(contactPhone)) {
+    throw new HttpError(400, 'Contact phone must contain exactly 11 digits.')
+  }
+  return contactPhone
+}
+
+function readContactEmail(body, required = false) {
+  if (!required && !Object.hasOwn(body, 'contact_email')) return undefined
+  const contactEmail = readRequiredText(body, 'contact_email', 255).toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+    throw new HttpError(400, 'Contact email must be a valid email address.')
+  }
+  return contactEmail
+}
+
+function readAddress(body, required = false) {
+  if (!required && !Object.hasOwn(body, 'address')) return undefined
+  return readRequiredText(body, 'address', 2000)
+}
+
 function readStatus(body) {
   if (!Object.hasOwn(body, 'status')) return undefined
   if (!['active', 'inactive'].includes(body.status)) {
@@ -155,12 +187,9 @@ export function createRestaurantController(database) {
       const body = readBody(request.body)
       const name = readName(body, true)
       const description = readDescription(body) ?? null
-      const address = readOptionalText(body, 'address', 2000)
-      const contactPhone = readOptionalText(body, 'contact_phone', 40)
-      const contactEmail = readOptionalText(body, 'contact_email', 255)
-      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
-        throw new HttpError(400, 'Contact email must be a valid email address.')
-      }
+      const address = readAddress(body, true)
+      const contactPhone = readContactPhone(body, true)
+      const contactEmail = readContactEmail(body, true)
       const subscriptionStatus = readSubscriptionStatus(body) ?? 'active'
       const restaurant = await service.createRestaurant({
         name,
@@ -188,12 +217,9 @@ export function createRestaurantController(database) {
       const subscriptionStartedAt = readTimestamp(body, 'subscription_started_at')
       const subscriptionExpiresAt = readTimestamp(body, 'subscription_expires_at')
       const status = readStatus(body)
-      const contactPhone = readOptionalText(body, 'contact_phone', 40)
-      const contactEmail = readOptionalText(body, 'contact_email', 255)
-      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
-        throw new HttpError(400, 'Contact email must be a valid email address.')
-      }
-      const address = readOptionalText(body, 'address', 2000)
+      const contactPhone = readContactPhone(body)
+      const contactEmail = readContactEmail(body)
+      const address = readAddress(body)
       const fields = {}
 
       if (name !== undefined) fields.name = name

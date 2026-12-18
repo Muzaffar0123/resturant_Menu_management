@@ -19,7 +19,24 @@ export function errorHandler(error, _request, response, _next) {
   }
 
   if (error?.code === '23505') {
+    const conflicts = {
+      restaurants_name_unique: 'A restaurant with this name already exists.',
+      restaurants_name_unique_idx: 'A restaurant with this name already exists.',
+      restaurants_contact_email_unique: 'This contact email is already assigned to another restaurant.',
+      restaurants_email_unique_idx: 'This contact email is already assigned to another restaurant.',
+      restaurants_contact_phone_unique: 'This contact phone number is already assigned to another restaurant.',
+      restaurants_phone_unique_idx: 'This contact phone number is already assigned to another restaurant.',
+    }
+    if (conflicts[error.constraint]) {
+      response.status(409).json({ error: conflicts[error.constraint] })
+      return
+    }
     response.status(409).json({ error: 'A record with these values already exists.' })
+    return
+  }
+
+  if (error?.code === '23514') {
+    response.status(400).json({ error: 'Restaurant details do not satisfy the required constraints.' })
     return
   }
 

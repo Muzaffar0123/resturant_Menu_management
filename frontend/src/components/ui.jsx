@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, LoaderCircle, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useId } from 'react'
 import { createPortal } from 'react-dom'
 
 // Render a consistently styled application action.
@@ -71,14 +71,17 @@ export function Badge({ tone = 'gray', children, className = '' }) {
 
 // Render a labeled input that follows the application theme.
 export function Input({ label, error, className = '', ...props }) {
+  const errorId = useId()
   return (
     <label className="block">
       {label && <span className="ui-label mb-1.5 block text-sm font-medium">{label}</span>}
       <input
         className={`ui-input w-full text-sm shadow-sm ${error ? 'border-red-400' : ''} ${className}`}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? errorId : undefined}
         {...props}
       />
-      {error && <span className="mt-1.5 block text-xs font-medium text-red-600">{error}</span>}
+      {error && <span id={errorId} className="mt-1.5 block text-xs font-medium text-red-600">{error}</span>}
     </label>
   )
 }

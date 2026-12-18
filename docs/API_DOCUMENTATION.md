@@ -20,6 +20,13 @@ JWT is accepted through an HttpOnly cookie or bearer token. Login is rate-limite
 
 All restaurant routes require administrator authentication.
 
+Restaurant creation requires a name, contact phone, contact email, and address.
+The phone must contain exactly 11 digits. Restaurant names and contact emails
+are unique without regard to letter case; contact phone numbers are unique.
+Duplicate details return HTTP 409. Descriptions are optional.
+Existing records are not assigned invented contact details; update incomplete
+legacy records with valid details before editing their contact information.
+
 ## Menus
 
 - `GET /api/restaurants/:code/menus`
