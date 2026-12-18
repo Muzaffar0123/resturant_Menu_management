@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, LoaderCircle, X } from 'lucide-react'
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 
 // Render a consistently styled application action.
 export function Button({
@@ -85,10 +86,10 @@ export function Input({ label, error, className = '', ...props }) {
 // Display an accessible modal dialog when open.
 export function Modal({ open, title, description, onClose, children, footer }) {
   if (!open) return null
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={onClose} aria-label="Close dialog" />
-      <div className="ui-modal glow-card relative w-full max-w-md">
+      <div className="ui-modal glow-card relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto">
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="modal-title" className="text-lg font-semibold text-slate-900">{title}</h2>
@@ -101,7 +102,8 @@ export function Modal({ open, title, description, onClose, children, footer }) {
         <div className="px-5 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-3 border-t border-slate-200 px-5 py-4">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
